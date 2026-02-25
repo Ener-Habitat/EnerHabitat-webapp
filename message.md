@@ -1,4 +1,4 @@
-EnerHabitat se encuentra en la versión 0.9.0, aún en desarrollo. 
+EnerHabitat se encuentra en la versión 2.9.0, aún en desarrollo. 
 
 Lo pendiente es:
 1. Documentar el uso de la herramienta.

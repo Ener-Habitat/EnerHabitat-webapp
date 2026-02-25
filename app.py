@@ -38,7 +38,7 @@ eh.config.Nx = 200
 app_ui = ui.page_fluid(
     ui.modal(
         message_content,
-        title="EnerHabitat V0.9.0",
+        title="EnerHabitat V2.9.0",
         easy_close=True,
         footer=footer_tag,
     ),
