@@ -3,9 +3,12 @@ import enerhabitat as eh
 import os
 import base64
 from pathlib import Path
+from datetime import date
+
+from utils.layout import seccion, botones
 
 MAX_CAPAS = 10  # Número máximo de capas por sistema constructivo
-MAX_SC = 5  # Número máximo de sistemas constructivos
+MAX_SC = 6 # Número máximo de sistemas constructivos
 
 PRECARGADOS_DIR = "./data/epw/"
 IMG_DIR = "./data/img/"
@@ -25,6 +28,8 @@ meses = {
     "12": "Diciembre",
 }
 
+meses_abrev = {k: v[:3] for k, v in meses.items()}
+
 tilt = {"90": "Muro", "0": "Techo"}
 
 azimuth = {
@@ -38,6 +43,9 @@ azimuth = {
     "315": "Noroeste",
 }
 
+# Orden de la brújula (rejilla 3x3 con el centro vacío, ver styles.css)
+azimuth_brujula = {"315": "NO", "0": "N", "45": "NE", "270": "O", "90": "E", "225": "SO", "180": "S", "135": "SE"}
+
 materiales = eh.config.materials_list()
 
 def build_img_uri(img_file_name):
@@ -45,36 +53,33 @@ def build_img_uri(img_file_name):
     encoded = base64.b64encode(img_path.read_bytes()).decode("utf-8")
     return f"data:image/png;base64,{encoded}"
 
+def nuevo_sistema():
+    """
+    Un sistema constructivo con valores por defecto: una capa activa y MAX_CAPAS capas disponibles.
+    """
+    return {
+        "absortancia": 0.8,
+        "capas_activas": 1,
+        "capas": {
+            capa_id: {"material": materiales[1], "ancho": 0.1}
+            for capa_id in range(1, MAX_CAPAS + 1)
+        },
+    }
+
+
 def init_sistemas():
     """
     Inicializa un diccionario para almacenar los sistemas constructivos y sus capas.
-    Cada sistema constructivo comienza con una capa activa por defecto.
     """
-    max_capas = MAX_CAPAS
-    max_sc = MAX_SC
-
-    sistemas = {}
-
-    for sc_id in range(1, max_sc + 1):
-        sistemas[sc_id] = {
-            "absortancia": 0.8,
-            "capas_activas": 1,
-            "capa_abierta": "capa_1",  # Cadena con el id de capa abierta en el acordeón
-            "capas": {
-                capa_id: {"material": materiales[1], "ancho": 0.1}
-                for capa_id in range(1, max_capas + 1)
-            }
-            }
-    return sistemas
+    return {sc_id: nuevo_sistema() for sc_id in range(1, MAX_SC + 1)}
 
 def side_card():
     return [
-        # ui.input_dark_mode(),
-        ui.card(
-            ui.card_header("Datos cimáticos"),
+        seccion(
+            "Datos climáticos",
             ui.input_select(
                 id="selector_archivo",
-                label="Archivo EPW:",
+                label="Ubicación (archivo EPW):",
                 choices={
                     **{
                         f"precargado_{archivo}": archivo
@@ -86,47 +91,38 @@ def side_card():
                 selected=f"precargado_{os.listdir(PRECARGADOS_DIR)[0]}",
             ),
             ui.output_ui("ui_upload"),
-            ui.input_select(
-                "mes",
-                "Mes:",
-                meses,
-                selected="Enero",
+            botones("eh-mes", ui.input_radio_buttons("mes", "Mes:", meses_abrev, selected=f"{date.today().month:02d}")),
+        ),
+        seccion(
+            "Datos geométricos",
+            botones("eh-segmentado", ui.input_radio_buttons("tilt", "", tilt)),
+            ui.panel_conditional(
+                "input.tilt == '90'",
+                ui.div("Orientación", class_="eh-subtitulo"),
+                ui.div(
+                    botones(
+                        "eh-brujula",
+                        ui.input_radio_buttons("azimuth", "", azimuth_brujula, selected="180"),
+                    ),
+                    ui.output_ui("ui_orientacion"),
+                    class_="eh-orientacion",
+                ),
             ),
         ),
-        ui.card(
-            ui.card_header("Datos geométricos"),
-            ui.input_select("tilt", "Inclinación:", tilt),
-            ui.input_select("azimuth", "Orientación:", azimuth),
-        ),
-        ui.card(
-            ui.card_header("Sistemas constructivos"),
-            ui.input_numeric("num_sc", "Número de sistemas:", value=1, min=1, max=MAX_SC, step=1),
+        seccion(
+            ui.div("Sistemas constructivos", ui.output_text("contador_sc", inline=True), class_="eh-encabezado"),
             ui.output_ui("ui_sistemas"),
-            ui.layout_column_wrap(
-                ui.input_action_button(
-                    f"remove_capa",
-                    "--",
-                    # width="100%",
-                    class_="btn-danger",
-                ),
-                ui.input_action_button(
-                    f"add_capa",
-                    "✚",
-                    # width="100%",
-                    class_="btn-primary",
-                ),
-                width=1 / 2,
-            )
+            ui.input_action_button("agregar_sc", "+ Agregar sistema", class_="btn-sm btn-outline-secondary w-100"),
         ),
-        ui.card(
-            ui.input_switch("mostrar_Tsa", "Mostrar Tsa", False, width="100%"),
-            ui.input_radio_buttons(
-                "aire_acondicionado",
-                label="",
-                choices={0: "Sin AC", 1: "Con AC"},
-                inline=True,
-                width="100%"
+        seccion(
+            None,
+            botones(
+                "eh-segmentado",
+                ui.input_radio_buttons(
+                    "aire_acondicionado", label="", choices={0: "Sin AC", 1: "Con AC"}, width="100%"
                 ),
+            ),
+            ui.input_switch("mostrar_Tsa", "Mostrar temperatura sol-aire (Tsa)", False, width="100%"),
             ui.input_task_button(
                 "resolver_sc",
                 "Calcular",
@@ -140,7 +136,7 @@ def side_card():
 
 def sc_paneles(num_sc, sistemas):
     """
-    Crea una lista de paneles de sistemas constructivos para el navset_card_tab.
+    Crea los paneles del acordeón de sistemas constructivos (uno por sistema).
     """
     paneles = []
 
@@ -151,57 +147,77 @@ def sc_paneles(num_sc, sistemas):
 
         # Crear elementos del panel del sistema constructivo
         elementos = [
-            ui.input_numeric(
-                f"absortancia_{sc_id}",
-                "Absortancia:",
-                value=sistemas[sc_id]["absortancia"],
-                min=0,
-                max=1,
-                step=0.01,
+            # Se coloca sobre el encabezado del panel con CSS (ver .eh-trash)
+            ui.input_action_button(
+                f"quitar_sc_{sc_id}", ui.span(class_="eh-icono"), class_="eh-trash", title="Eliminar sistema"
+            )
+            if num_sc > 1
+            else None,
+            ui.div(
+                ui.input_numeric(
+                    f"absortancia_{sc_id}",
+                    "Absortancia:",
+                    value=sistemas[sc_id]["absortancia"],
+                    min=0,
+                    max=1,
+                    step=0.01,
+                ),
+                class_="eh-absortancia",
             ),
-            ui.accordion(
-                *capa_paneles(sc_id, capas_activas, capas),
-                id=f"capas_accordion_{sc_id}",
-                open=sistemas[sc_id]["capa_abierta"],
-                multiple=False,
+            ui.div("Capa (exterior → interior)", class_="eh-capa-etiqueta"),
+            *capa_paneles(sc_id, capas_activas, capas),
+            ui.div(
+                ui.input_action_button(
+                    f"agregar_capa_{sc_id}", "+ Agregar capa", class_="btn-sm btn-outline-primary",
+                    disabled=capas_activas >= MAX_CAPAS or None,
+                ),
+                class_="eh-acciones-capas",
             ),
         ]
 
-        panel = ui.nav_panel(f"SC {sc_id}", elementos)
-        paneles.append(panel)
+        espesor = sum(capas[i]["ancho"] or 0 for i in range(1, capas_activas + 1))
+        titulo = ui.span(
+            ui.span(class_=f"eh-punto eh-punto-{sc_id}"),
+            f"Sistema {sc_id}",
+            ui.span(
+                f" · {capas_activas} {'capa' if capas_activas == 1 else 'capas'} · {round(espesor, 3):g} m",
+                class_="eh-sc-capas",
+            ),
+        )
+        paneles.append(ui.accordion_panel(titulo, *elementos, value=f"SC {sc_id}"))
 
     return paneles
 
 
 def capa_paneles(sc_id, capas_activas, capas):
     """
-    Crea una lista para los elementos del acordeon de las capas activas de un sistema constructivo.
+    Crea una fila (material + espesor) por cada capa activa de un sistema constructivo.
     """
-    panels = []
-    for capa_id in range(1, capas_activas+1):
+    filas = []
+    for capa_id in range(1, capas_activas + 1):
         # Asegurarse de que la capa existe en el diccionario de capas
         if capa_id not in capas:
             continue
-        
-        material = capas[capa_id]["material"]
-        ancho = capas[capa_id]["ancho"]
-        
-        # Crear el panel para la capa
-        panels.append(
-            ui.accordion_panel(
-                f"{capa_id} - {material} {ancho} m",
+
+        filas.append(
+            ui.div(
                 ui.input_select(
-                    f"material_capa_{sc_id}_{capa_id}", "Material:", materiales, selected=material
+                    f"material_capa_{sc_id}_{capa_id}", "", materiales, selected=capas[capa_id]["material"]
                 ),
                 ui.input_numeric(
                     f"ancho_capa_{sc_id}_{capa_id}",
-                    "Ancho (m):",
-                    value=ancho,
+                    "",
+                    value=capas[capa_id]["ancho"],
                     step=0.01,
                     min=0.01,
                 ),
-                value=f"capa_{capa_id}"
+                # Con una sola capa no se puede eliminar: el botón se ve pero desactivado
+                ui.input_action_button(
+                    f"quitar_capa_{sc_id}_{capa_id}", ui.span(class_="eh-icono"), class_="eh-trash-capa", title="Eliminar capa",
+                    disabled=capas_activas <= 1 or None,
+                ),
+                class_="eh-capa",
             )
         )
 
-    return panels
+    return filas

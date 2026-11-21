@@ -4,19 +4,27 @@ import enerhabitat as eh
 import pandas as pd
 
 import os
+import copy
 from datetime import date
 
 from shiny import App, ui, render, reactive
+from shiny.types import SilentException
 from shinywidgets import output_widget, render_widget
 
 from utils.card import (
     init_sistemas,
+    nuevo_sistema,
     side_card,
     sc_paneles,
     build_img_uri,
     PRECARGADOS_DIR,
     MAX_CAPAS,
+    MAX_SC,
+    meses,
+    tilt,
+    azimuth,
 )
+from utils.layout import seccion_contenido
 
 from utils.extraer import get_git_info
 from pathlib import Path
@@ -35,41 +43,42 @@ footer_tag = ui.tags.footer(
 # Configuración de Ener-Habitat
 eh.config.Nx = 200
 
-app_ui = ui.page_fluid(
+app_ui = ui.page_sidebar(
+    ui.sidebar(side_card(), id="sidebar", width=400),
+    ui.head_content(
+        ui.tags.link(rel="stylesheet", href="styles.css"),
+        ui.tags.link(rel="icon", type="image/png", href="favicon.png"),
+    ),
     ui.modal(
         message_content,
         title="EnerHabitat V2.9.0",
         easy_close=True,
         footer=footer_tag,
     ),
-    ui.page_navbar(
-        ui.nav_panel(
-            "EnerHabitat",
-            ui.page_sidebar(
-                ui.sidebar(
-                    side_card(),
-                    id="sidebar",
-                    width=350,
-                    # position="right",
-                ),
-                ui.output_ui("ui_graficas_eh"),
-            ),
-        ),
-        ui.nav_panel(
-            "Métricas",
-            ui.output_ui("ui_metricas"),
-        ),
-        ui.nav_panel(
-            "Resultados",
-            ui.output_ui("ui_dataframes"),
-        ),
-        title=ui.tags.img(
-                src=build_img_uri("icono-EnerHabitat.png"),
-                alt="EnerHabitat",
-                style="height: 40px;"
-            ),
+    ui.div(
+        ui.div(ui.output_text("contexto_resultados"), class_="eh-contexto"),
+        ui.output_ui("aviso_cambios"),
+        class_="eh-encabezado-contenido",
     ),
-    footer="Hola mundo"
+    # Cada bloque se muestra u oculta con su ojo (se resuelve en el navegador, ver seccion_contenido)
+    seccion_contenido("ver_graficas", "Gráficas", ui.output_ui("ui_graficas_eh")),
+    seccion_contenido("ver_metricas", "Métricas", ui.output_ui("ui_metricas")),
+    seccion_contenido("ver_resultados", "Resultados", ui.output_ui("ui_dataframes")),
+    title=ui.div(
+        ui.tags.img(
+            src=build_img_uri("icono-EnerHabitat.png"),
+            alt="EnerHabitat",
+            style="height: 40px;",
+        ),
+        ui.div(
+            ui.div("EnerHabitat", class_="eh-brand-title"),
+            ui.div("Evaluación térmica de sistemas constructivos · IER-UNAM", class_="eh-brand-sub"),
+            class_="ms-2",
+        ),
+        class_="d-flex align-items-center",
+    ),
+    fillable=True,  # La página se ajusta a la ventana; sidebar y contenido se desplazan por dentro
+    window_title="EnerHabitat",
 )
 
 
@@ -85,11 +94,14 @@ def server(input, output, session):
     
     # Diccionario para datos de cada sistema constructivo
     sistemas = reactive.Value(init_sistemas())
+    n_sistemas = reactive.Value(1)  # Cuántos sistemas se muestran (los demás quedan en reserva)
+    sc_activo = reactive.Value("SC 1")  # Panel abierto del acordeón
+    base_mostrada = reactive.Value(None)  # Ubicación y mes del día promedio visible
+    config_simulada = reactive.Value(None)  # Configuración con la que se calcularon los resultados visibles
     """
     sc_id : {
         absortancia,
         capas_activas,
-        capa_abierta,
         capas: {capa_id: material, ancho}
         FD,
         FDsa,
@@ -102,22 +114,33 @@ def server(input, output, session):
            EnerHabitat paquete          
     ================================
     """
-    # Recalcular meanDay cuando cambie el EPW o el mes
+    # Recalcular meanDay solo cuando cambie el EPW (el mes se aplica al calcular una simulación)
     @reactive.Effect
     def update_meanDay():
         file = current_file.get()
         if file is not None:
+            with reactive.isolate():
+                mes = input.mes()
+                ubicacion = nombre_ubicacion()
+                archivo = input.selector_archivo()
             current_location = eh.Location(epw_file=file)
-            df = current_location.meanDay(month=input.mes())
+            df = current_location.meanDay(month=mes)
             locacion.set(current_location)
             dia_promedio_dataframe.set(df)
+            base_mostrada.set({"ubicacion": ubicacion, "archivo": archivo, "mes": mes})
 
     # Resolver sistemas constructivos
     @reactive.Effect
     @reactive.event(input.resolver_sc) # Solo se ejecuta cuando se presiona el botón resolver_sc
     def calculate_solucion():
-        num_sc = input.num_sc()
+        # Este efecto puede correr antes que update_sistemas: se guardan primero las ediciones pendientes
+        pendiente = sincronizar()
+        if pendiente is not None:
+            sistemas.set(pendiente)
+        num_sc = n_sistemas()
         aire = bool(int(input.aire_acondicionado()))
+        config = config_actual()
+        config["estado"] = {"sistemas": copy.deepcopy(sistemas.get()), "n": num_sc}  # Para revertir
         
         cm_sistema = []
         cm_absortancia = []
@@ -128,6 +151,8 @@ def server(input, output, session):
         cm_Eenf = []
         cm_Ecal = []
         cm_Etotal = []
+        cm_Timax = []
+        cm_Timin = []
 
         with ui.Progress(min=1, max=num_sc * 2 + 2) as progreso:
             progreso.set(message="Calculando...", detail="Cargando datos", value=1)    
@@ -135,6 +160,9 @@ def server(input, output, session):
             current_location = locacion.get()
             resultados_df = pd.DataFrame()
             
+            # System.Tsa() usa el mes de la última llamada a meanDay
+            dia_promedio = current_location.meanDay(month=input.mes())
+
             current_system = eh.System(location=current_location)
                      
             for sc_id in range(1, num_sc + 1):
@@ -183,6 +211,8 @@ def server(input, output, session):
 
                 # Calcular métricas
                 deltaTi = solve_df.Ti.max() - solve_df.Ti.min()
+                cm_Timax.append(solve_df.Ti.max())
+                cm_Timin.append(solve_df.Ti.min())
                 
                 cm_FD.append(deltaTi/(Tsa_df.Ta.max() - Tsa_df.Ta.min()))
                 cm_FDsa.append(deltaTi/(Tsa_df.Tsa.max() - Tsa_df.Tsa.min()))
@@ -203,6 +233,8 @@ def server(input, output, session):
                     "Eenf\n[Wh/m²]": cm_Eenf,
                     "Ecal\n[Wh/m²]": cm_Ecal,
                     "Etotal\n[Wh/m²]": cm_Etotal,
+                    "Ti máx\n[°C]": cm_Timax,
+                    "Ti mín\n[°C]": cm_Timin,
                     "FD\n[-]": cm_FD,
                     "FDsa\n[-]": cm_FDsa,
                     "TR\n[HH:MM]": cm_TR,
@@ -215,6 +247,9 @@ def server(input, output, session):
             metricas.set(metricas_df)
             soluciones_dataframe.set(resultados_df)
             aire_simulacion.set(aire)
+            dia_promedio_dataframe.set(dia_promedio)
+            base_mostrada.set({k: config[k] for k in ("ubicacion", "archivo", "mes")})
+            config_simulada.set(config)
             progreso.set(detail="Completo :D", value=progreso.value + 1)
 
     """
@@ -241,6 +276,30 @@ def server(input, output, session):
             aux.append(f"{material} : {ancho}")
         return "\n".join(aux)
         
+    # Configuración (ubicación, geometría, AC y sistemas) tal como la usaría una simulación ahora mismo
+    def nombre_ubicacion():
+        archivo = input.selector_archivo()
+        if archivo == "upload":
+            subido = input.epw_file()
+            return subido[0]["name"] if subido else "EPW subido"
+        return Path(archivo).stem.replace("precargado_", "")
+
+    def config_actual():
+        ubicacion = nombre_ubicacion()
+        # La orientación solo importa en muros
+        orientacion = input.azimuth() if input.tilt() == "90" else None
+        return {
+            "ubicacion": ubicacion,
+            "archivo": input.selector_archivo(),
+            "mes": input.mes(),
+            "geometria": (input.tilt(), orientacion),
+            "ac": input.aire_acondicionado() == "1",
+            "sistemas": [
+                (float(input[f"absortancia_{sc_id}"]()), sistemaConstructivo(sc_id))
+                for sc_id in range(1, n_sistemas() + 1)
+            ],
+        }
+
     # Manejo de EPW's
     @reactive.Effect
     def epw_precargado():
@@ -257,75 +316,114 @@ def server(input, output, session):
             file_info = input.epw_file()[0]
             current_file.set(file_info["datapath"])  
 
-    # Actualizar capas_activas cuando cambia el número de SC
-    @reactive.Effect
-    def update_sistemas():
-        sc_id = int(input.sc_seleccionado().replace("SC ", ""))
-        paneles_abiertos = input[f"capas_accordion_{sc_id}"]()
-        current = sistemas.get().copy()
-
-        current_open = current[sc_id]["capa_abierta"]
-
-        if paneles_abiertos is None or len(paneles_abiertos) == 0:
-            paneles_abiertos = current_open[sc_id]
-
-        else:
-            if current_open != paneles_abiertos[0]:
-                current_open = paneles_abiertos[0]
-                current[sc_id]["capa_abierta"] = current_open
-                sistemas.set(current)
-
-        capa_id = int(current_open.replace("capa_", ""))
-
+    # Sincronizar el diccionario de sistemas con los inputs de todos los sistemas.
+    # Solo reacciona a los inputs: si leyera `sistemas` correría con valores viejos al eliminar un sistema.
+    # Copia los valores de los inputs al diccionario; devuelve el diccionario actualizado (o None si no hubo cambios)
+    def sincronizar():
+        # isolate solo cubre sistemas y n_sistemas: los inputs sí deben registrarse como dependencias
+        with reactive.isolate():
+            current = sistemas.get().copy()
+            num_sc = n_sistemas.get()
         updated = False
 
-        material_sistema = current[sc_id]["capas"][capa_id]["material"]
-        ancho_sistema = current[sc_id]["capas"][capa_id]["ancho"]
+        # Se leen todos los inputs posibles (no solo los activos): un efecto solo depende de lo que leyó,
+        # y si no, los inputs de sistemas o capas agregados después nunca lo dispararían
+        for sc_id in range(1, MAX_SC + 1):
+            sc = current[sc_id]
+            sc_activo_ = sc_id <= num_sc
 
-        if input[f"material_capa_{sc_id}_{capa_id}"]() != material_sistema:
-            current[sc_id]["capas"][capa_id]["material"] = input[f"material_capa_{sc_id}_{capa_id}"]()
-            updated = True
+            for capa_id in range(1, MAX_CAPAS + 1):
+                for campo in ("material", "ancho"):
+                    try:
+                        valor = input[f"{campo}_capa_{sc_id}_{capa_id}"]()
+                    except SilentException:  # el input aún no llega del cliente
+                        continue
+                    if sc_activo_ and capa_id <= sc["capas_activas"] and valor != sc["capas"][capa_id][campo]:
+                        sc["capas"][capa_id][campo] = valor
+                        updated = True
 
-        if input[f"ancho_capa_{sc_id}_{capa_id}"]() != ancho_sistema:
-            current[sc_id]["capas"][capa_id]["ancho"] = input[f"ancho_capa_{sc_id}_{capa_id}"]()
-            updated = True
+            try:
+                absortancia = input[f"absortancia_{sc_id}"]()
+            except SilentException:
+                continue
+            if sc_activo_ and absortancia != sc["absortancia"]:
+                sc["absortancia"] = absortancia
+                updated = True
 
-        if input[f"absortancia_{sc_id}"]() != current[sc_id]["absortancia"]:
-            current[sc_id]["absortancia"] = input[f"absortancia_{sc_id}"]()
-            updated = True
+        return current if updated else None
 
-        if updated:
+    @reactive.Effect
+    def update_sistemas():
+        current = sincronizar()
+        if current is not None:
             sistemas.set(current)
 
+    # Recordar qué sistema está abierto para conservarlo cuando se redibuja el acordeón
     @reactive.Effect
-    @reactive.event(input.remove_capa)
-    def _remove_capa():
-        sc_id = input.sc_seleccionado().replace("SC ", "")
-        sc_id = int(sc_id)
-        current = sistemas.get().copy()
-        if current[sc_id]["capas_activas"] > 1:
-            nuevas_capas_activas = current[sc_id]["capas_activas"] - 1
-            current[sc_id]["capas_activas"] = nuevas_capas_activas
-            sistemas.set(current)    
+    def _sc_activo():
+        abierto = input.sc_abierto()
+        if abierto:
+            sc_activo.set(abierto[0])
 
-    @reactive.Effect
-    @reactive.event(input.add_capa)
-    def _add_capa():
-        sc_id = input.sc_seleccionado().replace("SC ", "")
-        sc_id = int(sc_id)
-        current = sistemas.get().copy()
-
+    def agregar_capa(sc_id):
+        current = sincronizar() or sistemas.get().copy()
         if current[sc_id]["capas_activas"] < MAX_CAPAS:
             current[sc_id]["capas_activas"] += 1
             sistemas.set(current)
-    
-    # Convertir numeros a subindice
-    def subIndex(cadena):
-        SUB = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
-        cadena_mod = str(cadena).translate(SUB)
-        cadena_mod.replace('_','')
-        return cadena_mod
-    
+
+    def quitar_capa(sc_id, capa_id):
+        current = sincronizar() or sistemas.get().copy()
+        sc = current[sc_id]
+        activas = sc["capas_activas"]
+        if activas <= 1 or capa_id > activas:
+            return
+        # Las capas siguientes suben un lugar y la última queda en blanco
+        for i in range(capa_id, activas):
+            sc["capas"][i] = sc["capas"][i + 1]
+        sc["capas"][activas] = nuevo_sistema()["capas"][activas]
+        sc["capas_activas"] = activas - 1
+        sistemas.set(current)
+
+    def quitar_sistema(sc_id):
+        num_sc = n_sistemas.get()
+        if num_sc <= 1:
+            return
+        # Primero se guardan las ediciones pendientes; luego los sistemas siguientes suben un lugar y el último queda en blanco
+        current = sincronizar() or sistemas.get().copy()
+        for i in range(sc_id, num_sc):
+            current[i] = current[i + 1]
+        current[num_sc] = nuevo_sistema()
+        sistemas.set(current)
+        n_sistemas.set(num_sc - 1)
+        sc_activo.set("SC 1")
+
+    # Botón de agregar capa, trash de cada capa y trash de sistema, por cada sistema posible
+    for sc_id in range(1, MAX_SC + 1):
+
+        @reactive.Effect
+        @reactive.event(input[f"agregar_capa_{sc_id}"])
+        def _agregar_capa(sc_id=sc_id):
+            agregar_capa(sc_id)
+
+        for capa_id in range(1, MAX_CAPAS + 1):
+
+            @reactive.Effect
+            @reactive.event(input[f"quitar_capa_{sc_id}_{capa_id}"])
+            def _quitar_capa(sc_id=sc_id, capa_id=capa_id):
+                quitar_capa(sc_id, capa_id)
+
+        @reactive.Effect
+        @reactive.event(input[f"quitar_sc_{sc_id}"])
+        def _quitar_sc(sc_id=sc_id):
+            quitar_sistema(sc_id)
+
+    @reactive.Effect
+    @reactive.event(input.agregar_sc)
+    def _agregar_sc():
+        num_sc = n_sistemas.get()
+        if num_sc < MAX_SC:
+            n_sistemas.set(num_sc + 1)
+            sc_activo.set(f"SC {num_sc + 1}")
 
     """
     ********************************
@@ -337,27 +435,29 @@ def server(input, output, session):
     @output
     @render.ui
     def ui_sistemas():
-        num_sistemas = input.num_sc()
-        try:
-            selected = input.sc_seleccionado()
-        except:
-            selected = f"SC {num_sistemas}"
-            
-        return ui.navset_card_tab(
-            *sc_paneles(num_sistemas, sistemas.get()),
-            id = "sc_seleccionado",
-            selected=selected
-            )
+        with reactive.isolate():
+            abierto = sc_activo.get()
+
+        return ui.accordion(
+            *sc_paneles(n_sistemas(), sistemas.get()),
+            id="sc_abierto",
+            open=abierto,
+            multiple=False,
+        )
+
+    @render.text
+    def contador_sc():
+        return f"{n_sistemas()} de {MAX_SC}"
 
     # ui de métricas
     @output
     @render.ui
     def ui_metricas():
         if soluciones_dataframe.get().empty:
-            return "Aún no hay métricas...\nHaz una simulación para empezar"
-        
+            contenido = ui.div("Aún no hay métricas...", ui.br(), "Haz una simulación para empezar")
         else:
-            return ui.output_data_frame("metricas_table")
+            contenido = ui.output_data_frame("metricas_table")
+        return ui.div(contenido, class_="eh-resultados eh-metricas card")
     
     # ui para subir archivo
     @output
@@ -371,31 +471,125 @@ def server(input, output, session):
     @render.ui
     def ui_dataframes():
         if dia_promedio_dataframe.get().empty:
-            return "Aún no hay datos para mostrar..."
+            return ui.div("Aún no hay datos para mostrar...", class_="eh-resultados card")
         else:
             if soluciones_dataframe.get().empty:
-                return [
-                    ui.output_data_frame("dia_df"),
-                    ui.download_button("down_dia", "Descargar datos", width="100%"),
-                ]
-
+                tabla, descarga = "dia_df", "down_dia"
             else:
-                return [
-                    ui.output_data_frame("sol_df"),
-                    ui.download_button("down_res", "Descargar datos", width="100%"),
-                ]
+                tabla, descarga = "sol_df", "down_res"
+            return ui.div(
+                ui.div(
+                    ui.download_button(
+                        descarga,
+                        "Descargar datos",
+                        icon=ui.span(class_="eh-icono eh-descargar"),
+                        class_="btn-outline-primary btn-sm",
+                        width="auto",
+                    ),
+                    class_="eh-resultados-barra",
+                ),
+                ui.output_data_frame(tabla),
+                class_="eh-resultados card",
+            )
             
+    # Título de la brújula: orientación elegida
+    @output
+    @render.ui
+    def ui_orientacion():
+        return ui.div(
+            "Cara exterior hacia el ",
+            ui.tags.strong(azimuth[input.azimuth()]),
+            class_="eh-brujula-texto",
+        )
+
+    # Configuración de lo que se está viendo: la última simulación, o la selección actual si aún no hay
+    @render.text
+    def contexto_resultados():
+        base = base_mostrada()
+        if config_simulada() is None and base is not None:
+            # Aún sin simular: solo se ve el día promedio de la ubicación y mes ya calculados
+            return f"{base['ubicacion']} · {meses[base['mes']]} · Día promedio"
+        config = config_simulada() or config_actual()
+        tilt_sel, azimuth_sel = config["geometria"]
+        elemento = tilt[tilt_sel]
+        if azimuth_sel is not None:
+            elemento += f" · {azimuth[azimuth_sel]}"
+        ac = "Con AC" if config["ac"] else "Sin AC"
+        texto = f"{config['ubicacion']} · {meses[config['mes']]} · {elemento} · {ac}"
+        n = len(config["sistemas"])
+        if config_simulada() is not None:
+            texto += f" · {n} {'sistema' if n == 1 else 'sistemas'}"
+        return texto
+
+    # Avisa qué cambió respecto a lo que muestran gráficas, métricas y resultados
+    @render.ui
+    def aviso_cambios():
+        simulada = config_simulada()
+        actual = config_actual()
+        cambios = []
+        if simulada is None:
+            base = base_mostrada()
+            if base is None:
+                return None
+            simulada = {**base, "geometria": actual["geometria"], "ac": actual["ac"], "sistemas": actual["sistemas"]}
+
+        if simulada["ubicacion"] != actual["ubicacion"]:
+            cambios.append("ubicación")
+        if simulada["mes"] != actual["mes"]:
+            cambios.append("mes")
+        if simulada["geometria"] != actual["geometria"]:
+            cambios.append("elemento u orientación")
+        if simulada["ac"] != actual["ac"]:
+            cambios.append("aire acondicionado")
+        if len(simulada["sistemas"]) != len(actual["sistemas"]):
+            cambios.append("número de sistemas")
+        for i, (viejo, nuevo) in enumerate(zip(simulada["sistemas"], actual["sistemas"]), 1):
+            if viejo != nuevo:
+                cambios.append(f"sistema {i}")
+
+        if not cambios:
+            return None
+        negritas = []
+        for c in cambios:
+            negritas += [ui.tags.strong(c), ", "]
+        return ui.div(
+            "Cambios en ",
+            *negritas[:-1],
+            " - Los resultados pueden estar desactualizados, presiona Calcular o ",
+            ui.input_action_link("revertir_cambios", "revierte los cambios"),
+            class_="eh-aviso",
+        )
+
+    # Devuelve los controles a lo que muestran los resultados (última simulación o día promedio cargado)
+    @reactive.Effect
+    @reactive.event(input.revertir_cambios)
+    def _revertir_cambios():
+        config = config_simulada()
+        base = config or base_mostrada()
+        if base is None:
+            return
+        ui.update_select("selector_archivo", selected=base["archivo"])
+        ui.update_radio_buttons("mes", selected=base["mes"])
+        if config is not None:
+            tilt_sel, azimuth_sel = config["geometria"]
+            ui.update_radio_buttons("tilt", selected=tilt_sel)
+            if azimuth_sel is not None:
+                ui.update_radio_buttons("azimuth", selected=azimuth_sel)
+            ui.update_radio_buttons("aire_acondicionado", selected="1" if config["ac"] else "0")
+            sistemas.set(copy.deepcopy(config["estado"]["sistemas"]))
+            n_sistemas.set(config["estado"]["n"])
+            sc_activo.set("SC 1")
+
     @output
     @render.ui
     def ui_graficas_eh():
-        # Use consistent widget outputs, let the functions decide what to render
         aire = aire_simulacion.get()
-        plot_title = "Energía" if aire else "Temperatura"
+        plot_title = "Energía" if aire else "Temperaturas"
 
         return [
-                ui.card(ui.card_header(plot_title), output_widget("main_plot")),
-                ui.card(ui.card_header("Irradiancia"), output_widget("irr_plot"))
-            ]
+            ui.card(ui.card_header(plot_title), output_widget("main_plot"), height="450px"),
+            ui.card(ui.card_header("Irradiancia"), output_widget("irr_plot"), height="450px"),
+        ]
 
     """
     ================================
@@ -412,9 +606,9 @@ def server(input, output, session):
             display_metricas_df = current[["SC\n[material : m]" ,"a\n[-]", "Eenf\n[Wh/m²]", "Ecal\n[Wh/m²]", "Etotal\n[Wh/m²]"]]
                     
         else:
-            display_metricas_df = current[["SC\n[material : m]","a\n[-]","FD\n[-]","FDsa\n[-]","TR\n[HH:MM]","ET\n[Wh/m²]"]]
+            display_metricas_df = current[["SC\n[material : m]","a\n[-]","Ti máx\n[°C]","Ti mín\n[°C]","FD\n[-]","FDsa\n[-]","TR\n[HH:MM]","ET\n[Wh/m²]"]]
             
-        return render.DataTable(display_metricas_df, width="100%")
+        return render.DataTable(display_metricas_df, width="100%", height="auto")
     
     # DataGrid del día promedio
     @render.data_frame
@@ -467,19 +661,44 @@ def server(input, output, session):
             if not all(col in display_data.columns for col in required_cols):
                 return None
 
-            display_data.insert(0, "Sistema", display_data.index + 1)
+            display_data.insert(0, "Sistema", [f"Sistema {i + 1}" for i in display_data.index])
             display_data.rename(inplace=True, columns={"Eenf\n[Wh/m²]" : "Eenf", "Ecal\n[Wh/m²]" : "Ecal", "Etotal\n[Wh/m²]" : "Etotal"})
+            totales = display_data[["Sistema", "Etotal"]]
             display_data = display_data.melt(id_vars=["Sistema", "Etotal"], value_vars=["Eenf", "Ecal"], var_name="tipo", value_name="value")
+            display_data["tipo"] = display_data["tipo"].map({"Eenf": "Enfriamiento", "Ecal": "Calefacción"})
 
             solucion_plot = px.bar(display_data,
                                 x="Sistema",
                                 y="value",
                                 color="tipo",
-                                labels={"tipo" : "Energía", "value" : "Wh/m²"},
+                                color_discrete_map={"Enfriamiento": "#1d4e89", "Calefacción": "#c14110"},
+                                labels={"tipo" : "", "value" : "Energía [Wh/m²]"},
                                 barmode="stack",
-                                text_auto=True,
-                                hover_data={"Etotal"},
+                                custom_data=["Etotal"],
                             )
+            solucion_plot.update_traces(
+                texttemplate="%{y:.0f}",
+                textposition="inside",
+                hovertemplate="%{x} · %{fullData.name}: %{y:.1f} Wh/m²<br>Total: %{customdata[0]:.1f} Wh/m²<extra></extra>",
+            )
+            # Los ceros (p. ej. sin calefacción) no llevan etiqueta
+            for traza in solucion_plot.data:
+                traza.text = ["" if v == 0 else f"{v:.0f}" for v in traza.y]
+                traza.texttemplate = "%{text}"
+            # Total sobre cada barra
+            solucion_plot.add_scatter(
+                x=totales["Sistema"], y=totales["Etotal"], mode="text",
+                text=[f"{v:.0f}" for v in totales["Etotal"]], textposition="top center",
+                textfont=dict(size=14), showlegend=False, hoverinfo="skip",
+            )
+            solucion_plot.update_layout(
+                template="plotly_white",
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                xaxis=dict(type="category", title=None),
+                bargap=0.4,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
+            )
             return solucion_plot
 
         else:
@@ -526,15 +745,6 @@ def server(input, output, session):
                 line_width=0,
             )
             return solucion_plot
-
-    # Keep old function names for backwards compatibility but point to main_plot
-    @render_widget
-    def energia_plot():
-        return main_plot()
-
-    @render_widget
-    def temperatura_plot():
-        return main_plot()
 
     # Irradiancia
     @render_widget
@@ -599,4 +809,4 @@ def server(input, output, session):
         csv_bytes = down_data.to_csv(index=False).encode("utf-8-sig")
         yield csv_bytes
 
-app = App(app_ui, server)
+app = App(app_ui, server, static_assets=Path(__file__).parent / "www")

@@ -1,0 +1,157 @@
+/* Estilos de EnerHabitat (vista de escritorio). Paleta tomada de "EnerHabitat — Rediseño.pdf". */
+:root {
+  --eh-primary: #1d4e89;
+  --eh-accent: #c14110;
+  --eh-bg: #f4f4f2;
+  --eh-card: #ffffff;
+  --eh-border: #dcdcd8;
+  --eh-muted: #6c6f6d;
+  --eh-sc-1: #1d4e89;
+  --eh-sc-2: #70a2d6;
+  --eh-sc-3: #3f8f6b;
+  --eh-sc-4: #9a6ec2;
+  --eh-sc-5: #d98c2b;
+  --eh-sc-6: #c14b6a;
+  --eh-radius: 8px;
+  --bs-primary: var(--eh-primary);
+  --bs-primary-rgb: 29, 78, 137;
+}
+
+body { background: var(--eh-bg); }
+
+/* Barra superior */
+.eh-brand-title { font-weight: 700; line-height: 1.1; }
+.eh-brand-sub { font-size: .7rem; color: #6c6f6d; }
+
+/* Sidebar y tarjetas */
+.bslib-sidebar-layout > .sidebar { background: var(--eh-bg); }
+.card { border-color: var(--eh-border); border-radius: var(--eh-radius); background: var(--eh-card); }
+
+/* Sección del sidebar: <div class="eh-seccion"><h3>Título</h3>… */
+.eh-seccion { gap: .25rem; }
+.eh-seccion h3 { font-size: .95rem; font-weight: 700; margin-bottom: .5rem; }
+
+/* Radio buttons y checkboxes convertidos en botones (mes, brújula, segmentados, chips) */
+.eh-botones .shiny-options-group { display: grid; gap: .35rem; }
+.eh-botones .radio, .eh-botones .checkbox { margin: 0; padding: 0; }
+.eh-botones input[type="radio"], .eh-botones input[type="checkbox"] { position: absolute; opacity: 0; pointer-events: none; }
+.eh-botones label:has(input) { display: block; width: 100%; text-align: center; padding: .35rem 0; font-size: .8rem; border: 1px solid var(--eh-border); border-radius: 6px; background: var(--eh-card); cursor: pointer; }
+.eh-botones label:has(input:checked) { background: var(--eh-primary); border-color: var(--eh-primary); color: #fff; }
+
+.eh-mes .shiny-options-group { grid-template-columns: repeat(6, 1fr); }
+.eh-segmentado .shiny-options-group { grid-template-columns: 1fr 1fr; }
+
+/* Brújula: 8 botones en una rejilla 3x3 con el centro vacío */
+.eh-brujula .shiny-options-group { grid-template-columns: repeat(3, 3.25rem); grid-template-rows: repeat(3, 3.25rem); justify-content: center; }
+.eh-brujula label:has(input) { display: flex; align-items: center; justify-content: center; height: 100%; padding: 0; }
+.eh-brujula .radio:nth-child(4) { grid-row: 2; grid-column: 1; }
+.eh-brujula .radio:nth-child(5) { grid-row: 2; grid-column: 3; }
+.eh-brujula .radio:nth-child(6) { grid-row: 3; grid-column: 1; }
+.eh-brujula .radio:nth-child(7) { grid-row: 3; grid-column: 2; }
+.eh-brujula .radio:nth-child(8) { grid-row: 3; grid-column: 3; }
+/* Brújula a la izquierda y el texto informativo a su derecha */
+.eh-orientacion { display: flex; align-items: center; gap: 1rem; }
+.eh-orientacion .eh-brujula { flex: none; }
+.eh-brujula-texto { font-size: .8rem; color: var(--eh-muted); }
+.eh-brujula-texto strong { color: inherit; font-weight: 700; color: #212529; }
+.eh-subtitulo { font-size: .8rem; font-weight: 600; margin-bottom: -.4rem; }
+
+/* Sistemas constructivos: acordeón con un panel por sistema */
+.eh-encabezado { display: flex; justify-content: space-between; align-items: baseline; }
+.eh-encabezado .shiny-text-output { font-size: .75rem; font-weight: 400; color: var(--eh-muted); }
+.eh-seccion .accordion { --bs-accordion-border-color: var(--eh-border); --bs-accordion-btn-bg: var(--eh-card); --bs-accordion-active-bg: var(--eh-bg); --bs-accordion-active-color: inherit; --bs-accordion-btn-focus-box-shadow: none; --bs-accordion-btn-padding-y: .55rem; }
+.eh-seccion .accordion-item { position: relative; margin-bottom: .5rem; border-radius: 6px; overflow: hidden; }
+.eh-seccion .accordion-button { font-size: .85rem; font-weight: 600; }
+.eh-punto { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .5rem; }
+.eh-punto-1 { background: var(--eh-sc-1); }
+.eh-punto-2 { background: var(--eh-sc-2); }
+.eh-punto-3 { background: var(--eh-sc-3); }
+.eh-punto-4 { background: var(--eh-sc-4); }
+.eh-punto-5 { background: var(--eh-sc-5); }
+.eh-punto-6 { background: var(--eh-sc-6); }
+.eh-sc-capas { font-weight: 400; color: var(--eh-muted); white-space: pre; }
+.accordion-button:not(.collapsed) .eh-sc-capas { display: none; }
+.eh-capa-etiqueta { font-size: .7rem; color: var(--eh-muted); }
+.eh-acciones-capas { margin-top: .5rem; }
+.eh-acciones-capas .btn { width: 100%; }
+
+/* Íconos (www/*.svg) recoloreados con currentColor */
+.eh-icono, .eh-ojo label span { display: inline-block; width: 1rem; height: 1rem; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.eh-trash { position: absolute; top: .45rem; right: 2.75rem; z-index: 3; padding: .1rem .3rem; border: 0; background: transparent; color: #b6bcb8; }
+.eh-trash:hover { color: var(--eh-accent); background: transparent; }
+.eh-trash .eh-icono, .eh-trash-capa .eh-icono { -webkit-mask-image: url(trash.svg); mask-image: url(trash.svg); }
+.eh-trash-capa { padding: .1rem .3rem; border: 0; background: transparent; color: #b6bcb8; }
+.eh-trash-capa:hover:not(:disabled) { color: var(--eh-accent); background: transparent; }
+.eh-trash-capa:disabled { color: var(--eh-border); opacity: 1; cursor: default; background: transparent; }
+/* El input termina donde termina el de espesor: se deja libre la columna del basurero (1.75rem + gap .4rem) */
+/* Mayor especificidad que Shiny (.shiny-input-container:not(...) { width: 300px }), que si no gana y el input llega al borde */
+.eh-seccion .eh-absortancia .shiny-input-container { display: flex; align-items: center; gap: .5rem; width: calc(100% - 2.15rem); max-width: none; margin: 0 0 .5rem; }
+.eh-absortancia label { margin: 0; }
+.eh-absortancia input { width: auto; flex: 1; min-width: 0; }
+.eh-capa { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 1.75rem; gap: .4rem; align-items: center; margin-bottom: .4rem; }
+.eh-capa .shiny-input-container { width: auto; margin: 0; }
+.eh-capa .form-control, .eh-capa .form-select { min-width: 0; }
+.eh-capa-etiqueta { margin-top: .25rem; margin-bottom: .25rem; }
+.eh-aviso a { color: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* Botón principal */
+/* Verde brillante si se puede presionar; verde oscuro mientras calcula o está inactivo */
+.btn-success { background: #4cae32; border-color: #4cae32; color: #fff; transition: background .15s, transform .15s, box-shadow .15s; }
+.btn-success:hover:not(:disabled):not(.disabled) { background: #3d9127; border-color: #3d9127; color: #fff; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, .2); }
+.btn-success:active:not(:disabled):not(.disabled) { transform: none; box-shadow: none; }
+.btn-success:disabled, .btn-success.disabled, .bslib-task-button[data-state="busy"] { background: #2a5e1c; border-color: #2a5e1c; color: #fff; opacity: 1; cursor: default; transform: none; box-shadow: none; }
+
+/* Contenido: configuración actual y bloques con ojo para mostrar / ocultar */
+.eh-encabezado-contenido { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: .5rem 1rem; margin: .5rem 0 .75rem; }
+.eh-contexto { font-size: 1.6rem; font-weight: 700; line-height: 1.2; color: var(--eh-primary); border-left: 4px solid var(--eh-accent); padding-left: .75rem; }
+.eh-aviso { background: #fff4d6; border-left: 4px solid #e0a800; border-radius: .25rem; color: #5c4400; font-size: .85rem; padding: .5rem .75rem; text-align: left; }
+/* bslib da al contenedor del contenido la altura de la ventana y las tarjetas se desbordan: crece con ellas para que el padding inferior del main se vea al final */
+.bslib-page-main { flex: 0 0 auto !important; height: auto !important; overflow: visible !important; }
+.eh-bloque { flex: none; }
+.eh-titulo-seccion { display: flex; align-items: center; gap: .5rem; margin: 1rem 0 .5rem; }
+.eh-titulo-seccion h2 { font-size: 1rem; font-weight: 700; margin: 0; }
+/* Se oculta colapsando la altura (no con display:none) para que Plotly conserve su ancho al redibujarse */
+.eh-bloque:has(.eh-ojo input:not(:checked)) > .eh-cuerpo { max-height: 0; overflow: hidden; visibility: hidden; }
+/* position: relative contiene el checkbox oculto; si no, queda fuera del área desplazable y alarga la página */
+.eh-ojo { position: relative; display: flex; align-items: center; line-height: 1; }
+.eh-ojo .shiny-input-container { margin: 0; width: auto; }
+.eh-ojo .checkbox { margin: 0; padding: 0; min-height: 0; }
+.eh-ojo input { position: absolute; opacity: 0; pointer-events: none; }
+.eh-ojo label { cursor: pointer; color: var(--eh-muted); display: flex; align-items: center; margin: 0; padding: 0; }
+.eh-ojo label:hover { color: var(--eh-primary); }
+.eh-ojo label span { -webkit-mask-image: url(eye-crossed.svg); mask-image: url(eye-crossed.svg); font-size: 0; }
+.eh-ojo input:checked + span { -webkit-mask-image: url(eye.svg); mask-image: url(eye.svg); }
+
+/* Resultados: tabla con márgenes laterales y botón de descarga a la derecha */
+.eh-resultados { padding: 1rem; gap: .75rem; }
+.eh-resultados-barra { display: flex; justify-content: flex-end; }
+.eh-resultados .shiny-data-grid, .eh-resultados .shiny-data-grid > table { border: 0; }
+.eh-resultados .shiny-data-grid { overflow-x: auto; }
+.eh-resultados .shiny-data-grid > table { table-layout: auto !important; width: 100% !important; }
+.eh-resultados th, .eh-resultados td { text-align: center !important; white-space: nowrap; width: 1% !important; }
+.eh-resultados th { background: var(--eh-primary) !important; color: #fff !important; font-size: .8rem; font-weight: 700; }
+.eh-resultados td { font-size: .85rem; padding: .35rem .6rem; border-bottom: 1px solid var(--eh-bg); }
+/* Time es la columna prioritaria: nunca se parte */
+.eh-resultados th:first-child, .eh-resultados td:first-child { min-width: 9rem; font-weight: 600; }
+/* Métricas: los saltos de línea de encabezados y de la columna SC (una capa por línea) se respetan */
+.eh-metricas { padding: 1rem 1.5rem; }
+.eh-metricas th,.eh-metricas td:first-child { white-space: pre; }
+.eh-metricas td:first-child { min-width: 0; font-weight: 400; text-align: left !important; }
+.eh-resultados .btn { display: inline-flex; align-items: center; gap: .4rem; }
+.eh-resultados .btn-outline-primary:hover { background: var(--eh-primary); color: #fff; }
+.eh-descargar { -webkit-mask-image: url(download.svg); mask-image: url(download.svg); }
+
+/* Etiqueta de un grupo de botones: encima de la rejilla, sin el aspecto de botón */
+/* Sidebar: un solo ritmo vertical (el gap del card-body); los controles no llevan márgenes propios */
+.eh-seccion .card-body { gap: .75rem; }
+/* Un output vacío sigue visible (Shiny no renderiza los ocultos con display:none) pero no suma el gap */
+.eh-seccion .card-body > .shiny-html-output:empty { margin-top: -.75rem; }
+.eh-seccion .shiny-input-container, .eh-seccion .form-switch { margin: 0; }
+.eh-seccion .form-label, .eh-seccion label.control-label { display: block; width: auto; margin: 0 0 .35rem; padding: 0; border: 0; background: none; text-align: left; font-size: .8rem; font-weight: 600; }
+/* Bootstrap sube la rejilla 10px (margin-top negativo) y la encima con la etiqueta */
+.eh-botones .shiny-options-group { margin-top: 0 !important; }
+.eh-seccion .form-switch { font-size: .85rem; }
+
+/* Sin barras de scroll visibles (el desplazamiento sigue funcionando); solo se deja la de la tabla de resultados */
+html, body, main, .main, .sidebar, .sidebar-content { scrollbar-width: none; -ms-overflow-style: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, main::-webkit-scrollbar, .main::-webkit-scrollbar, .sidebar::-webkit-scrollbar, .sidebar-content::-webkit-scrollbar { display: none; }
