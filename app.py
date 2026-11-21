@@ -43,11 +43,17 @@ footer_tag = ui.tags.footer(
 # Configuración de Ener-Habitat
 eh.config.Nx = 200
 
+# Versión por fecha de modificación: el navegador no reutiliza un CSS/JS viejo
+def _v(nombre):
+    return int((Path(__file__).parent / "www" / nombre).stat().st_mtime)
+
+
 app_ui = ui.page_sidebar(
     ui.sidebar(side_card(), id="sidebar", width=400),
     ui.head_content(
-        ui.tags.link(rel="stylesheet", href="styles.css"),
+        ui.tags.link(rel="stylesheet", href=f"styles.css?v={_v('styles.css')}"),
         ui.tags.link(rel="icon", type="image/png", href="favicon.png"),
+        ui.tags.script(src=f"skeleton-plot.js?v={_v('skeleton-plot.js')}", defer=True),
     ),
     ui.modal(
         message_content,
@@ -85,6 +91,7 @@ app_ui = ui.page_sidebar(
 def server(input, output, session):
     # Definición de variables "globales" para la app
     locacion = reactive.Value(None)
+    locacion_archivo = reactive.Value(None)  # EPW con el que se creó `locacion`
     dia_promedio_dataframe = reactive.Value(pd.DataFrame())
     soluciones_dataframe = reactive.Value(pd.DataFrame())
     current_file = reactive.Value(None)
@@ -114,18 +121,22 @@ def server(input, output, session):
            EnerHabitat paquete          
     ================================
     """
-    # Recalcular meanDay solo cuando cambie el EPW (el mes se aplica al calcular una simulación)
+    # Día promedio inicial: solo en la primera carga. Después, cambiar el EPW o el mes solo avisa
+    # (aviso_cambios) y se aplica al pulsar Calcular
     @reactive.Effect
     def update_meanDay():
         file = current_file.get()
         if file is not None:
             with reactive.isolate():
+                if locacion.get() is not None:
+                    return
                 mes = input.mes()
                 ubicacion = nombre_ubicacion()
                 archivo = input.selector_archivo()
             current_location = eh.Location(epw_file=file)
             df = current_location.meanDay(month=mes)
             locacion.set(current_location)
+            locacion_archivo.set(file)
             dia_promedio_dataframe.set(df)
             base_mostrada.set({"ubicacion": ubicacion, "archivo": archivo, "mes": mes})
 
@@ -157,6 +168,11 @@ def server(input, output, session):
         with ui.Progress(min=1, max=num_sc * 2 + 2) as progreso:
             progreso.set(message="Calculando...", detail="Cargando datos", value=1)    
             
+            # El EPW pudo cambiar desde el último cálculo: se carga aquí, no al seleccionarlo
+            archivo_epw = current_file.get()
+            if archivo_epw != locacion_archivo.get():
+                locacion.set(eh.Location(epw_file=archivo_epw))
+                locacion_archivo.set(archivo_epw)
             current_location = locacion.get()
             resultados_df = pd.DataFrame()
             

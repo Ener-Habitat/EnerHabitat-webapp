@@ -122,6 +122,55 @@ body { background: var(--eh-bg); }
 .eh-ojo label span { -webkit-mask-image: url(eye-crossed.svg); mask-image: url(eye-crossed.svg); font-size: 0; }
 .eh-ojo input:checked + span { -webkit-mask-image: url(eye.svg); mask-image: url(eye.svg); }
 
+/* Esqueletos de carga. Gráficas: .eh-cargando (ver skeleton-plot.js) desde que se pulsa "Calcular" hasta que Plotly
+   deja de reajustarse. Tablas: mientras "Calcular" está ocupado. */
+@keyframes eh-pulso { 50% { filter: brightness(.9); } }
+@keyframes eh-pulso-area { 50% { opacity: .4; } }
+.eh-cuerpo .card:not(.eh-resultados) > .card-body, .eh-resultados { position: relative; }
+/* Márgenes aproximados del área de trazado de Plotly (leyenda a la derecha); ajustar si no encaja */
+.eh-cuerpo .card:not(.eh-resultados) > .card-body { --eh-l: 70px; --eh-r: 140px; --eh-t: 24px; --eh-b: 56px; }
+/* El esqueleto existe siempre pero invisible: así entra y sale con fundido en vez de cortarse */
+.eh-cuerpo .card:not(.eh-resultados) > .card-body::after,
+.eh-cuerpo .card:not(.eh-resultados) > .card-body::before,
+.eh-resultados::after {
+  content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit;
+  opacity: 0; pointer-events: none; transition: opacity .12s ease;
+}
+.eh-cuerpo .card.eh-cargando > .card-body::after,
+.eh-cuerpo .card.eh-cargando > .card-body::before,
+body:has(.bslib-task-button[data-state="busy"]) .eh-resultados::after {
+  opacity: 1; pointer-events: auto; transition: none;
+}
+.eh-resultados::after { animation: none; }
+body:has(.bslib-task-button[data-state="busy"]) .eh-resultados::after { animation: eh-pulso 1.2s ease-in-out infinite; }
+/* Plotly sigue midiéndose por debajo pero no se ve hasta que termina la carga */
+.eh-cuerpo .card.eh-cargando > .card-body > .shiny-ipywidget-output { visibility: hidden; }
+/* Gráfica: la tarjeta con los dos ejes queda quieta (::after)... */
+.eh-cuerpo .card:not(.eh-resultados) > .card-body::after {
+  background:
+    linear-gradient(#dee2e6, #dee2e6) var(--eh-l) var(--eh-t) / 2px calc(100% - var(--eh-t) - var(--eh-b)) no-repeat,
+    linear-gradient(#dee2e6, #dee2e6) var(--eh-l) calc(100% - var(--eh-b)) / calc(100% - var(--eh-l) - var(--eh-r)) 2px no-repeat,
+    var(--bs-card-bg, #fff);
+}
+/* ...y solo pulsan las tres curvas del área entre los ejes (::before) */
+.eh-cuerpo .card:not(.eh-resultados) > .card-body::before {
+  z-index: 6; inset: var(--eh-t) var(--eh-r) var(--eh-b) var(--eh-l); border-radius: 0;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200' preserveAspectRatio='none'><path d='M0 40C70 120 120 130 180 80S290 20 400 70' fill='none' stroke='%23d5dae0' stroke-width='5' vector-effect='non-scaling-stroke'/><path d='M0 120C70 140 130 120 190 100S290 110 400 130' fill='none' stroke='%23e3e7eb' stroke-width='5' vector-effect='non-scaling-stroke'/><path d='M0 80C60 40 120 30 180 50S290 90 400 40' fill='none' stroke='%23e3e7eb' stroke-width='5' vector-effect='non-scaling-stroke'/></svg>") center / 100% 100% no-repeat;
+}
+.eh-cuerpo .card.eh-cargando > .card-body::before { animation: eh-pulso-area 1.2s ease-in-out infinite; }
+/* Tabla: encabezado más oscuro y filas */
+.eh-resultados::after {
+  background:
+    linear-gradient(#dee2e6, #dee2e6) 1rem 1rem / calc(100% - 2rem) 1.2rem no-repeat,
+    repeating-linear-gradient(#e9ecef 0 1.2rem, transparent 1.2rem 2.4rem) 1rem 3.4rem / calc(100% - 2rem) calc(100% - 4.4rem) no-repeat,
+    var(--bs-card-bg, #fff);
+}
+/* El loader de Shiny (spinner y atenuado de la salida) no debe verse junto al esqueleto */
+.eh-cargando .recalculating::after,
+body:has(.bslib-task-button[data-state="busy"]) .eh-resultados .recalculating::after { display: none !important; }
+.eh-cargando .recalculating > * { opacity: 1 !important; }
+@media (prefers-reduced-motion: reduce) { .card > .card-body::after, .card > .card-body::before, .eh-resultados::after { animation: none !important; transition: none !important; } }
+
 /* Resultados: tabla con márgenes laterales y botón de descarga a la derecha */
 .eh-resultados { padding: 1rem; gap: .75rem; }
 .eh-resultados-barra { display: flex; justify-content: flex-end; }
