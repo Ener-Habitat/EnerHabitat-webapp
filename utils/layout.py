@@ -10,7 +10,6 @@ def seccion(titulo, *hijos):
     )
 
 
-# Envuelve un input_radio_buttons para que se vea como una rejilla de botones (ver styles.css)
 def seccion_contenido(id_ver, titulo, *hijos):
     """Bloque del contenido con título y un ojo (checkbox) que muestra u oculta *hijos (solo CSS, ver styles.css)."""
     return ui.div(
@@ -24,5 +23,6 @@ def seccion_contenido(id_ver, titulo, *hijos):
     )
 
 
+# Envuelve un input_radio_buttons para que se vea como una rejilla de botones (ver styles.css)
 def botones(clase, *radio):
     return ui.div(*radio, class_=f"eh-botones {clase}")

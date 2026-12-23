@@ -62,7 +62,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     buscar();
-    // ui_graficas_eh recrea las tarjetas (p. ej. al cambiar entre AC y temperaturas)
+    // Re-engancha los contenedores si Shiny los vuelve a insertar en el DOM
     new MutationObserver(buscar).observe(document.body, { childList: true, subtree: true });
   });
   $(document).on("shiny:value", (e) => {

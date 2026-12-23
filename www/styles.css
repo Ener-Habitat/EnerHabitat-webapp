@@ -109,6 +109,7 @@ body { background: var(--eh-bg); }
 .bslib-page-main { flex: 0 0 auto !important; height: auto !important; overflow: visible !important; }
 .eh-bloque { flex: none; }
 .eh-titulo-seccion { display: flex; align-items: center; gap: .5rem; margin: 1rem 0 .5rem; }
+.eh-bloque:has(#ver_temperatura) + .eh-bloque > .eh-titulo-seccion { margin-top: .25rem; }
 .eh-titulo-seccion h2 { font-size: 1rem; font-weight: 700; margin: 0; }
 /* Se oculta colapsando la altura (no con display:none) para que Plotly conserve su ancho al redibujarse */
 .eh-bloque:has(.eh-ojo input:not(:checked)) > .eh-cuerpo { max-height: 0; overflow: hidden; visibility: hidden; }
@@ -169,6 +170,9 @@ body:has(.bslib-task-button[data-state="busy"]) .eh-resultados::after { animatio
 .eh-cargando .recalculating::after,
 body:has(.bslib-task-button[data-state="busy"]) .eh-resultados .recalculating::after { display: none !important; }
 .eh-cargando .recalculating > * { opacity: 1 !important; }
+/* Los textos no muestran loader de Shiny (solo gráficas y tablas tienen esqueleto) */
+.eh-encabezado-contenido .recalculating, .eh-titulo-seccion .recalculating { opacity: 1 !important; }
+.eh-encabezado-contenido .recalculating::after, .eh-titulo-seccion .recalculating::after { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .card > .card-body::after, .card > .card-body::before, .eh-resultados::after { animation: none !important; transition: none !important; } }
 
 /* Resultados: tabla con márgenes laterales y botón de descarga a la derecha */

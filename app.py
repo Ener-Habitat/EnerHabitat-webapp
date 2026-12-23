@@ -1,4 +1,3 @@
-from htmltools.tags import footer
 import plotly.express as px
 import enerhabitat as eh
 import pandas as pd
@@ -6,6 +5,7 @@ import pandas as pd
 import os
 import copy
 from datetime import date
+from pathlib import Path
 
 from shiny import App, ui, render, reactive
 from shiny.types import SilentException
@@ -24,10 +24,8 @@ from utils.card import (
     tilt,
     azimuth,
 )
-from utils.layout import seccion_contenido
-
 from utils.extraer import get_git_info
-from pathlib import Path
+from utils.layout import seccion_contenido
 
 commit_hash, branch = get_git_info(short=True)
 message_md = Path(__file__).parent / "message.md"
@@ -49,7 +47,7 @@ def _v(nombre):
 
 
 app_ui = ui.page_sidebar(
-    ui.sidebar(side_card(), id="sidebar", width=400),
+    ui.sidebar(side_card(), id="sidebar", width=400, open={"desktop": "open", "mobile": "always"}),
     ui.head_content(
         ui.tags.link(rel="stylesheet", href=f"styles.css?v={_v('styles.css')}"),
         ui.tags.link(rel="icon", type="image/png", href="favicon.png"),
@@ -67,7 +65,12 @@ app_ui = ui.page_sidebar(
         class_="eh-encabezado-contenido",
     ),
     # Cada bloque se muestra u oculta con su ojo (se resuelve en el navegador, ver seccion_contenido)
-    seccion_contenido("ver_graficas", "Gráficas", ui.output_ui("ui_graficas_eh")),
+    seccion_contenido(
+        "ver_temperatura",
+        ui.output_text("titulo_principal", inline=True),
+        ui.card(output_widget("main_plot"), height="450px"),
+    ),
+    seccion_contenido("ver_irradiancia", "Irradiancia", ui.card(output_widget("irr_plot"), height="450px")),
     seccion_contenido("ver_metricas", "Métricas", ui.output_ui("ui_metricas")),
     seccion_contenido("ver_resultados", "Resultados", ui.output_ui("ui_dataframes")),
     title=ui.div(
@@ -448,7 +451,6 @@ def server(input, output, session):
     """
 
     # ui del contenedor de sistemas constructivos
-    @output
     @render.ui
     def ui_sistemas():
         with reactive.isolate():
@@ -466,7 +468,6 @@ def server(input, output, session):
         return f"{n_sistemas()} de {MAX_SC}"
 
     # ui de métricas
-    @output
     @render.ui
     def ui_metricas():
         if soluciones_dataframe.get().empty:
@@ -476,14 +477,12 @@ def server(input, output, session):
         return ui.div(contenido, class_="eh-resultados eh-metricas card")
     
     # ui para subir archivo
-    @output
     @render.ui
     def ui_upload():
         if input.selector_archivo() == "upload":
             return ui.input_file("epw_file", label="", accept=[".epw"], multiple=False)
         return None
     
-    @output
     @render.ui
     def ui_dataframes():
         if dia_promedio_dataframe.get().empty:
@@ -509,7 +508,6 @@ def server(input, output, session):
             )
             
     # Título de la brújula: orientación elegida
-    @output
     @render.ui
     def ui_orientacion():
         return ui.div(
@@ -596,16 +594,9 @@ def server(input, output, session):
             n_sistemas.set(config["estado"]["n"])
             sc_activo.set("SC 1")
 
-    @output
-    @render.ui
-    def ui_graficas_eh():
-        aire = aire_simulacion.get()
-        plot_title = "Energía" if aire else "Temperaturas"
-
-        return [
-            ui.card(ui.card_header(plot_title), output_widget("main_plot"), height="450px"),
-            ui.card(ui.card_header("Irradiancia"), output_widget("irr_plot"), height="450px"),
-        ]
+    @render.text
+    def titulo_principal():
+        return "Energía" if aire_simulacion.get() else "Temperaturas"
 
     """
     ================================
@@ -713,7 +704,7 @@ def server(input, output, session):
                 plot_bgcolor="rgba(0,0,0,0)",
                 xaxis=dict(type="category", title=None),
                 bargap=0.4,
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
+                legend=dict(title=None),
             )
             return solucion_plot
 
